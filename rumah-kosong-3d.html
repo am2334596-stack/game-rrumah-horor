@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rumah Kosong 3D</title>
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#ddd3c4;--dim:#9a8e80;--blood:#a3191c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);font-family:'Special Elite',Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#vig,#flash{position:fixed;inset:0;pointer-events:none}
+#vig{opacity:0;background:radial-gradient(ellipse at center,transparent 35%,rgba(120,0,0,.75) 100%)}
+#flash{background:#8a0000;opacity:0;transition:opacity .15s}
+#vg2{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.65) 100%)}
+#dot{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:rgba(255,255,255,.45);pointer-events:none}
+#inv{position:fixed;left:14px;top:calc(12px + env(safe-area-inset-top,0px));font-size:14px;color:var(--dim);text-shadow:0 1px 3px #000;pointer-events:none}
+#sub{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(72px + env(safe-area-inset-bottom,0px));width:min(90%,620px);text-align:center;font-size:17px;line-height:1.5;text-shadow:0 2px 6px #000;pointer-events:none}
+#pr{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));font-size:18px;padding:8px 16px;background:rgba(0,0,0,.55);border:1px solid #5a4a3a;cursor:pointer}
+#pr:empty{display:none}
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:rgba(6,5,4,.93);padding:24px;gap:14px}
+.ov[hidden]{display:none}
+h1{font-weight:400;font-size:clamp(30px,6vw,56px);margin:0}
+h2{font-weight:400;font-size:15px;margin:0;color:var(--blood)}
+p{max-width:52ch;line-height:1.65;margin:0;color:var(--dim)}
+.go{font:inherit;font-size:18px;padding:10px 28px;background:transparent;color:var(--ink);border:1px solid var(--blood);cursor:pointer}
+.go:hover,.go:focus-visible{background:var(--blood);outline:2px solid var(--ink);outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.go.sm{font-size:14px;padding:6px 12px;color:var(--dim)}
+.go[aria-pressed=true]{background:var(--blood);color:var(--ink)}
+#gal{z-index:2;justify-content:flex-start;overflow:auto;padding-top:calc(24px + env(safe-area-inset-top,0px))}
+#gl{display:grid;gap:12px;width:min(100%,640px);text-align:left}
+.gi{border:1px solid #3a2e25;padding:12px 16px}
+.gi b{font-weight:400;color:var(--ink)}
+.gi p{margin-top:6px}
+#gear{position:fixed;right:14px;top:calc(10px + env(safe-area-inset-top,0px));width:40px;height:40px;font-size:20px;background:rgba(0,0,0,.45);color:var(--ink);border:1px solid #3a2e25;cursor:pointer}
+#set{z-index:3}
+#sl{display:grid;gap:16px;width:min(100%,520px);text-align:left}
+.sr{display:grid;gap:6px;color:var(--dim)}
+.sr .row{justify-content:flex-start;align-items:center}
+input[type=range]{flex:1;min-width:140px;accent-color:#a3191c}
+output{min-width:48px;color:var(--ink)}
+</style>
+</head>
+<body>
+<div id="vg2"></div><div id="vig"></div><div id="flash"></div><div id="dot"></div>
+<div id="inv"></div><div id="sub"></div><div id="pr"></div><button id="gear" aria-label="Settings">⚙</button>
+<div class="ov" id="ov"><h2 id="k"></h2><h1 id="t"></h1><p id="d"></p><p id="x"></p><div class="row"><button class="go" id="b"></button><button class="go" id="be"></button><button class="go" id="bs"></button></div><div class="row" id="lg"></div></div>
+<div class="ov" id="gal" hidden><h1 id="gt"></h1><div id="gl"></div><button class="go" id="gb"></button></div>
+<div class="ov" id="set" hidden><h1 id="st"></h1><div id="sl"></div><div class="row"><button class="go" id="sr"></button><button class="go" id="sx"></button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+const TS=3,MAPS=["###################","#.......#.........#","#.......#.........#","#.......#.........#","#####.#####.#######","#.................E","#####.#####.#######","#.......#.........#","#.......#.........#","#.......#.........#","###################"];
+const M=MAPS.map(r=>[...r]),D4=[[1,0],[-1,0],[0,1],[0,-1]],floor=[];
+M.forEach((r,z)=>r.forEach((c,x)=>{if(c==='.')floor.push([x,z])}));
+
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x030303);scene.fog=new THREE.FogExp2(0x030303,.085);
+const cam=new THREE.PerspectiveCamera(70,1,.05,60);cam.rotation.order='YXZ';scene.add(cam);
+const ren=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;
+ren.outputEncoding=THREE.sRGBEncoding;ren.toneMapping=THREE.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;
+document.body.prepend(ren.domElement);const cvs=ren.domElement;
+function resize(){ren.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+function tex(draw,rx,ry){
+  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');draw(g);
+  for(let i=0;i<5000;i++){g.fillStyle=`rgba(${Math.random()<.5?0:255},${Math.random()<.5?0:255},0,${Math.random()*.06})`;g.fillRect(Math.random()*256,Math.random()*256,2,2)}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t;
+}
+const wallT=tex(g=>{
+  g.fillStyle='#6a5c49';g.fillRect(0,0,256,256);
+  for(let x=0;x<256;x+=32){g.fillStyle='rgba(40,25,15,.18)';g.fillRect(x,0,10,256)}
+  for(let i=0;i<7;i++){const x=Math.random()*256,y=Math.random()*200,r=20+Math.random()*50,gr=g.createRadialGradient(x,y,2,x,y,r);gr.addColorStop(0,'rgba(30,20,8,.4)');gr.addColorStop(1,'rgba(30,20,8,0)');g.fillStyle=gr;g.fillRect(x-r,y-r,r*2,r*2)}
+  const b=g.createLinearGradient(0,170,0,256);b.addColorStop(0,'rgba(0,0,0,0)');b.addColorStop(1,'rgba(0,0,0,.55)');g.fillStyle=b;g.fillRect(0,170,256,86);
+},1,1);
+const floorT=tex(g=>{
+  g.fillStyle='#3a2a1c';g.fillRect(0,0,256,256);
+  for(let y=0;y<256;y+=32){g.fillStyle=`hsl(25,${25+Math.random()*15}%,${14+Math.random()*9}%)`;g.fillRect(0,y,256,30);g.fillStyle='#120b06';g.fillRect(0,y+30,256,2);
+    for(let i=0;i<14;i++){g.fillStyle='rgba(0,0,0,.18)';g.fillRect(Math.random()*256,y+Math.random()*28,40+Math.random()*60,1)}
+    g.fillStyle='#120b06';g.fillRect(Math.random()*256,y,2,30)}
+},28,16);
+const ceilT=tex(g=>{g.fillStyle='#2b2723';g.fillRect(0,0,256,256)},10,6);
+const mat=(o)=>new THREE.MeshStandardMaterial(Object.assign({roughness:.95,metalness:0},o));
+
+const fl=new THREE.Mesh(new THREE.PlaneGeometry(57,33),mat({map:floorT}));fl.rotation.x=-Math.PI/2;fl.position.set(28.5,0,16.5);fl.receiveShadow=true;scene.add(fl);
+const ce=new THREE.Mesh(new THREE.PlaneGeometry(57,33),mat({map:ceilT}));ce.rotation.x=Math.PI/2;ce.position.set(28.5,3,16.5);scene.add(ce);
+const wallG=new THREE.BoxGeometry(TS,3,TS),wallM=mat({map:wallT});
+M.forEach((r,z)=>r.forEach((c,x)=>{if(c==='#'){const m=new THREE.Mesh(wallG,wallM);m.position.set((x+.5)*TS,1.5,(z+.5)*TS);m.castShadow=m.receiveShadow=true;scene.add(m)}}));
+const door=new THREE.Mesh(new THREE.BoxGeometry(.15,2.5,1.5),mat({color:0x3a2515}));door.position.set(54.2,1.25,16.5);door.castShadow=true;scene.add(door);
+const frame=new THREE.Mesh(new THREE.BoxGeometry(.3,2.7,3),mat({color:0x1d120a}));frame.position.set(55,1.35,16.5);scene.add(frame);
+
+const props=[];
+function box(x,z,w,d,h,col,y0){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat({color:col,roughness:.8}));m.position.set(x,(y0||0)+h/2,z);m.castShadow=m.receiveShadow=true;scene.add(m);
+  props.push({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2});return m;
+}
+box(49.5,4.5,1.5,1,.8,0x4a3320);box(49.5,25.5,1.5,1,.8,0x4a3320);box(4.5,4.5,1.2,.8,1.1,0x3d2b1c);box(19.5,28.5,1.5,1,.8,0x4a3320);
+box(7.5,25.5,1.6,2.6,.55,0x5a4a44);box(30,10.5,2,.7,2,0x2f2118);box(36,25.5,1,1,1,0x3b2a1a);box(22,4,1.4,.8,.9,0x3b2a1a);
+
+const amb=new THREE.AmbientLight(0x1b2230,.6);scene.add(amb);
+const spot=new THREE.SpotLight(0xffe9c8,2.8,24,.52,.6,1.4);spot.position.set(.12,-.1,0);spot.castShadow=true;spot.shadow.mapSize.set(1024,1024);spot.shadow.camera.near=.1;spot.shadow.camera.far=24;spot.shadow.bias=-.0004;
+cam.add(spot);cam.add(spot.target);spot.target.position.set(0,0,-5);
+const lamps=[[28.5,16.5],[40,7.5],[40,25.5],[10.5,25.5]].map(([x,z])=>{const l=new THREE.PointLight(0xffa860,.35,11,2);l.position.set(x,2.6,z);scene.add(l);return l});
+const moon=new THREE.PointLight(0x8fb4ff,.8,8,2);moon.position.set(53,2,16.5);scene.add(moon);
+
+function mk(geos,col,em){const g=new THREE.Group();geos.forEach(([geo,x,y,z])=>{const m=new THREE.Mesh(geo,mat({color:col,emissive:em,roughness:.5}));m.position.set(x,y,z);m.castShadow=true;g.add(m)});return g}
+const itemM={
+  kunci:mk([[new THREE.TorusGeometry(.04,.012,8,16),0,.02,0],[new THREE.BoxGeometry(.14,.02,.02),.1,.02,0]],0xd4a830,0x4a3500),
+  foto:mk([[new THREE.BoxGeometry(.2,.015,.15),0,.01,0]],0xe8e2d0,0x555040),
+  boneka:mk([[new THREE.SphereGeometry(.06,12,10),0,.2,0],[new THREE.CylinderGeometry(.05,.07,.16,10),0,.09,0]],0xc9b8a0,0x3a3020),
+  surat:mk([[new THREE.BoxGeometry(.22,.01,.15),0,.01,0]],0xf2ecd8,0x666050)
+};
+itemM.kunci.position.set(49.5,.82,25.5);itemM.foto.position.set(49.5,.82,4.5);itemM.boneka.position.set(4.5,1.1,4.5);itemM.surat.position.set(19.5,.82,28.5);
+Object.values(itemM).forEach(m=>scene.add(m));
+
+const gm=new THREE.Group(),white=mat({color:0xd8d4c8,emissive:0x2c2c30,side:THREE.DoubleSide}),black=mat({color:0x050505});
+const part=(geo,m,x,y,z,rx)=>{const p=new THREE.Mesh(geo,m);p.position.set(x,y,z);if(rx)p.rotation.x=rx;p.castShadow=true;gm.add(p);return p};
+part(new THREE.CylinderGeometry(.16,.5,1.5,14,1,true),white,0,.95,0);
+part(new THREE.SphereGeometry(.2,14,12),black,0,1.85,0).scale.y=1.15;
+part(new THREE.BoxGeometry(.42,1.3,.1),black,0,1.35,-.17);
+part(new THREE.BoxGeometry(.07,.9,.07),white,-.3,1.2,.15,-.9);part(new THREE.BoxGeometry(.07,.9,.07),white,.3,1.2,.15,-.9);
+const redM=new THREE.MeshBasicMaterial({color:0xff2a1a});
+[-.06,.06].forEach(x=>part(new THREE.SphereGeometry(.022,8,8),redM,x,1.86,.19));
+scene.add(gm);
+
+let ac,master;
+function audioInit(){
+  try{
+    if(ac)return;ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=S.vol;master.connect(ac.destination);
+    [55,58.3].forEach(f=>{const o=ac.createOscillator(),g=ac.createGain(),lp=ac.createBiquadFilter();o.type='sawtooth';o.frequency.value=f;g.gain.value=.03;lp.type='lowpass';lp.frequency.value=140;o.connect(lp);lp.connect(g);g.connect(master);o.start()});
+  }catch(e){ac=null}
+}
+function tone(f,d,type,v,f2){
+  if(!ac)return;
+  try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(master);o.start();o.stop(t+d)}catch(e){}
+}
+const beat=()=>{tone(60,.18,'sine',.5,38);setTimeout(()=>tone(52,.16,'sine',.35,34),170)},creak=()=>tone(140+Math.random()*60,.8,'sawtooth',.04,80);
+
+let state='menu',time=0,yaw=0,pitch=0,bob=0,stam=3.5,step=0,heart=1,danger=0,nb=12,blackout=0,creakT=6,flashOn=true,freed=false,subT;
+const P={x:10.5,z:7.5},G={x:40.5,z:7.5,alert:0,pd:null},inv={},keys={};let stick={x:0,z:0};
+const NAMES={kunci:'Kunci',foto:'Foto',boneka:'Boneka',surat:'Surat'};
+
+function solid(x,z){
+  const r=M[Math.floor(z/TS)];if(!r||r[Math.floor(x/TS)]!=='.')return true;
+  return props.some(p=>x>p.x0&&x<p.x1&&z>p.z0&&z<p.z1);
+}
+const hit=(x,z,r)=>solid(x-r,z-r)||solid(x+r,z-r)||solid(x-r,z+r)||solid(x+r,z+r);
+function bfs(sx,sz){
+  const d=M.map(r=>r.map(()=>-1)),q=[[sx,sz]];d[sz][sx]=0;
+  for(let i=0;i<q.length;i++){const [x,z]=q[i];for(const [dx,dz] of D4){const nx=x+dx,nz=z+dz;if(M[nz]&&M[nz][nx]==='.'&&d[nz][nx]<0){d[nz][nx]=d[z][x]+1;q.push([nx,nz])}}}
+  return d;
+}
+
+function say(m,ms){$('sub').textContent=tr(m);clearTimeout(subT);if(m)subT=setTimeout(()=>$('sub').textContent='',ms||5000)}
+function hud(){$('inv').textContent=Object.keys(NAMES).map(k=>(inv[k]?'■ ':'□ ')+tr(NAMES[k])).join('    ')}
+function pick(k,txt){return()=>{inv[k]=1;ints.find(i=>i.k===k).gone=1;itemM[k].visible=false;if(!freed)G.alert=5;tone(880,.5,'sine',.2,1320);say(txt,7500);hud()}}
+const ints=[
+  {k:'kunci',x:49.5,z:25.5,r:2,label:()=>'[E] Ambil kunci',act:pick('kunci','Kunci pintu depan. Sekarang kamu bisa keluar... kalau dia membiarkanmu.')},
+  {k:'foto',x:49.5,z:4.5,r:2,label:()=>'[E] Ambil foto',act:pick('foto','Foto lama: gadis kecil di depan rumah ini. Di baliknya tertulis: Sari, 1998.')},
+  {k:'boneka',x:4.5,z:4.5,r:2,label:()=>'[E] Ambil boneka',act:pick('boneka','Boneka lusuh. Nama Sari dijahit di punggungnya.')},
+  {k:'surat',x:19.5,z:28.5,r:2,label:()=>'[E] Ambil surat',act:pick('surat','Surat seorang ibu: "Maafkan ibu, Nak. Ibu tak sanggup membuka pintu itu." Mungkin Sari perlu mendengarnya.')},
+  {k:'bed',x:7.5,z:25.5,r:2.6,label:()=>freed?null:(inv.foto&&inv.boneka?'[E] Letakkan foto dan boneka':'[E] Periksa ranjang kecil'),act(){
+    if(inv.foto&&inv.boneka){freed=true;gm.visible=false;amb.color.set(0x6a5a4a);amb.intensity=1.1;scene.fog.color.set(0x15110d);tone(660,1.2,'sine',.2,990);say('Kamu menaruh foto dan boneka di ranjang kecil. Udara terasa lebih ringan. Sekarang, pintu depan.',7000)}
+    else say('Ranjang kecil. Sepertinya ada sesuatu yang harus diletakkan di sini.',5500);
+  }},
+  {k:'door',x:55.5,z:16.5,r:3.6,label:()=>inv.kunci?'[E] Buka pintu depan':'[E] Periksa pintu',act(){inv.kunci?ending(freed?'happy':'good'):say('Terkunci. Kuncinya pasti ada di suatu tempat.')}},
+  {k:'ghost',x:0,z:0,r:4.5,label:()=>(inv.surat&&!freed)?'[E] Bacakan surat pada Sari':null,act:()=>ending('secret')}
+];
+
+const E={
+  bad:['Ending Buruk','Dia tidak pernah membiarkanmu pergi','Dingin menyentuh lehermu. Pintu itu tak pernah terbuka untukmu. Besok rumah ini kembali kosong, menunggu orang berikutnya.'],
+  good:['Ending Baik','Lolos','Kamu keluar dengan napas tersengal. Rumah itu berdiri diam di belakangmu, dan di jendela atas, sosok kecil menatapmu pergi.'],
+  happy:['Ending Bahagia','Sari pulang','Fajar menyingsing. Sari akhirnya tenang. Sebelum pintu menutup pelan, kamu mendengar tawa anak kecil dari dalam rumah.'],
+  secret:['Ending Rahasia','Pelukan terakhir','Sari membaca surat itu tanpa suara, lalu berubah menjadi anak kecil yang menangis dan memelukmu. Jendela-jendela terbuka, cahaya masuk, dan ia memudar bersama doa ibunya.']
+};
+function seen(k){let a=[];try{a=JSON.parse(localStorage.getItem('rk-end')||'[]')}catch(_){}if(k&&!a.includes(k)){a.push(k);try{localStorage.setItem('rk-end',JSON.stringify(a))}catch(_){}}return a}
+/* Urutan bahasa tiap baris: id, en, ms, ja, pt */
+const ROWS=[
+['Cerita','Story','Cerita','物語','História'],
+['Rumah Kosong','Empty House','Rumah Kosong','空き家','Casa Vazia'],
+['Kamu terbangun sendirian di rumah tua yang sudah lama ditinggalkan. Pintu depan terkunci, dan ada sesuatu yang berjalan di rumah ini. Cari jalan keluar. Ada empat ending, dan tidak semuanya tentang melarikan diri.','You wake up alone in an old house abandoned long ago. The front door is locked, and something is walking through the house. Find a way out. There are four endings, and not all of them are about escaping.','Kamu terjaga seorang diri di rumah lama yang telah lama ditinggalkan. Pintu depan terkunci, dan ada sesuatu berjalan di dalam rumah ini. Cari jalan keluar. Ada empat pengakhiran, dan tidak semuanya tentang melarikan diri.','あなたは長く放置された古い家で、一人目を覚ます。玄関は鍵がかかり、家の中を何かが歩いている。出口を探せ。エンディングは四つ。すべてが脱出の物語とは限らない。','Você acorda sozinho em uma casa antiga, abandonada há muito tempo. A porta da frente está trancada e algo anda pela casa. Encontre a saída. Existem quatro finais, e nem todos são sobre fugir.'],
+['WASD jalan, Shift lari, mouse untuk melihat, E interaksi, F senter. Layar sentuh: geser kiri untuk jalan, geser kanan untuk melihat, ketuk tulisan di bawah untuk interaksi. Pakai headphone.','WASD to move, Shift to run, mouse to look, E to interact, F for flashlight. Touch: drag left to move, drag right to look, tap the prompt at the bottom to interact. Headphones recommended.','WASD untuk bergerak, Shift untuk berlari, tetikus untuk melihat, E untuk berinteraksi, F untuk lampu suluh. Skrin sentuh: seret kiri untuk bergerak, seret kanan untuk melihat, ketik teks di bawah untuk berinteraksi. Gunakan fon kepala.','WASDで移動、Shiftで走る、マウスで視点操作、Eで調べる、Fでライト。タッチ操作：左をドラッグで移動、右をドラッグで視点、下の文字をタップで調べる。ヘッドホン推奨。','WASD para andar, Shift para correr, mouse para olhar, E para interagir, F para a lanterna. Toque: arraste à esquerda para andar, à direita para olhar, toque no texto embaixo para interagir. Use fones de ouvido.'],
+['Mulai','Start','Mula','スタート','Começar'],
+['Main lagi','Play again','Main lagi','もう一度','Jogar de novo'],
+['Ending','Endings','Pengakhiran','エンディング','Finais'],
+['Ending ditemukan','Endings found','Pengakhiran ditemui','発見したエンディング','Finais encontrados'],
+['Kembali','Back','Kembali','戻る','Voltar'],
+['Kunci','Key','Kunci','鍵','Chave'],['Foto','Photo','Foto','写真','Foto'],['Boneka','Doll','Anak patung','人形','Boneca'],['Surat','Letter','Surat','手紙','Carta'],
+['[E] Ambil kunci','[E] Take the key','[E] Ambil kunci','[E] 鍵を取る','[E] Pegar a chave'],
+['[E] Ambil foto','[E] Take the photo','[E] Ambil foto','[E] 写真を取る','[E] Pegar a foto'],
+['[E] Ambil boneka','[E] Take the doll','[E] Ambil anak patung','[E] 人形を取る','[E] Pegar a boneca'],
+['[E] Ambil surat','[E] Take the letter','[E] Ambil surat','[E] 手紙を取る','[E] Pegar a carta'],
+['[E] Letakkan foto dan boneka','[E] Place the photo and doll','[E] Letakkan foto dan anak patung','[E] 写真と人形を置く','[E] Colocar a foto e a boneca'],
+['[E] Periksa ranjang kecil','[E] Check the small bed','[E] Periksa katil kecil','[E] 小さなベッドを調べる','[E] Examinar a caminha'],
+['[E] Buka pintu depan','[E] Open the front door','[E] Buka pintu depan','[E] 玄関を開ける','[E] Abrir a porta da frente'],
+['[E] Periksa pintu','[E] Check the door','[E] Periksa pintu','[E] ドアを調べる','[E] Examinar a porta'],
+['[E] Bacakan surat pada Sari','[E] Read the letter to Sari','[E] Bacakan surat kepada Sari','[E] サリに手紙を読み聞かせる','[E] Ler a carta para Sari'],
+['Kunci pintu depan. Sekarang kamu bisa keluar... kalau dia membiarkanmu.','The front door key. Now you can leave... if she lets you.','Kunci pintu depan. Sekarang kamu boleh keluar... kalau dia membenarkannya.','玄関の鍵だ。これで外に出られる……彼女が許せば。','A chave da porta da frente. Agora você pode sair... se ela deixar.'],
+['Foto lama: gadis kecil di depan rumah ini. Di baliknya tertulis: Sari, 1998.','An old photo: a little girl in front of this house. On the back: Sari, 1998.','Foto lama: seorang budak perempuan di hadapan rumah ini. Di belakangnya tertulis: Sari, 1998.','古い写真：この家の前に立つ少女。裏にはこう書かれている。「サリ、1998年」。','Uma foto antiga: uma menininha diante desta casa. No verso: Sari, 1998.'],
+['Boneka lusuh. Nama Sari dijahit di punggungnya.','A worn doll. The name Sari is stitched on its back.','Anak patung usang. Nama Sari dijahit di belakangnya.','ぼろぼろの人形。背中に「サリ」と縫い付けてある。','Uma boneca gasta. O nome Sari está costurado nas costas.'],
+['Surat seorang ibu: "Maafkan ibu, Nak. Ibu tak sanggup membuka pintu itu." Mungkin Sari perlu mendengarnya.','A letter from a mother: "Forgive me, my child. I could not open that door." Maybe Sari needs to hear this.','Surat seorang ibu: "Maafkan ibu, Nak. Ibu tidak sanggup membuka pintu itu." Mungkin Sari perlu mendengarnya.','母親の手紙：「ごめんね。母さんは、あの扉を開けられなかった。」サリに聞かせるべきかもしれない。','Carta de uma mãe: "Perdoe-me, filha. Não consegui abrir aquela porta." Talvez Sari precise ouvir isto.'],
+['Kamu menaruh foto dan boneka di ranjang kecil. Udara terasa lebih ringan. Sekarang, pintu depan.','You place the photo and doll on the small bed. The air feels lighter. Now, the front door.','Kamu meletakkan foto dan anak patung di atas katil kecil. Udara terasa lebih ringan. Sekarang, pintu depan.','写真と人形を小さなベッドに置いた。空気が少し軽くなった。さあ、玄関へ。','Você coloca a foto e a boneca na caminha. O ar parece mais leve. Agora, a porta da frente.'],
+['Ranjang kecil. Sepertinya ada sesuatu yang harus diletakkan di sini.','A small bed. Something seems meant to be placed here.','Katil kecil. Nampaknya ada sesuatu yang perlu diletakkan di sini.','小さなベッド。ここに何かを置くべきなのかもしれない。','Uma caminha pequena. Parece que algo deve ser deixado aqui.'],
+['Terkunci. Kuncinya pasti ada di suatu tempat.','Locked. The key must be somewhere.','Berkunci. Kuncinya pasti ada di suatu tempat.','鍵がかかっている。鍵はどこかにあるはずだ。','Trancada. A chave deve estar em algum lugar.'],
+['Kamu terbangun di rumah kosong. Pintu depan terkunci. Senter masih menyala.','You wake up in an empty house. The front door is locked. Your flashlight still works.','Kamu terjaga di rumah kosong. Pintu depan terkunci. Lampu suluh masih menyala.','空き家で目を覚ました。玄関は施錠されている。ライトはまだ点く。','Você acorda em uma casa vazia. A porta da frente está trancada. A lanterna ainda funciona.'],
+['Ending Buruk','Bad Ending','Pengakhiran Buruk','バッドエンド','Final Ruim'],
+['Dia tidak pernah membiarkanmu pergi','She never lets you leave','Dia tidak pernah membiarkanmu pergi','彼女は決してあなたを帰さない','Ela nunca deixa você partir'],
+['Dingin menyentuh lehermu. Pintu itu tak pernah terbuka untukmu. Besok rumah ini kembali kosong, menunggu orang berikutnya.','Cold touches your neck. The door never opens for you. Tomorrow the house is empty again, waiting for the next person.','Kedinginan menyentuh lehermu. Pintu itu tidak pernah terbuka untukmu. Esok rumah ini kembali kosong, menunggu orang seterusnya.','冷たい指が首に触れる。扉はあなたのために開くことはなかった。明日、家はまた空になり、次の誰かを待つ。','O frio toca seu pescoço. A porta nunca se abre para você. Amanhã a casa estará vazia de novo, esperando a próxima pessoa.'],
+['Ending Baik','Good Ending','Pengakhiran Baik','グッドエンド','Final Bom'],
+['Lolos','Escaped','Terlepas','脱出','Fuga'],
+['Kamu keluar dengan napas tersengal. Rumah itu berdiri diam di belakangmu, dan di jendela atas, sosok kecil menatapmu pergi.','You step out gasping. The house stands silent behind you, and at an upper window, a small figure watches you go.','Kamu keluar dengan nafas termengah-mengah. Rumah itu berdiri sepi di belakangmu, dan di tingkap atas, satu sosok kecil memerhatikanmu pergi.','息を切らして外へ出る。家は背後で静まり返り、二階の窓から小さな影があなたを見送っていた。','Você sai ofegante. A casa fica em silêncio atrás de você e, na janela de cima, uma figura pequena observa você partir.'],
+['Ending Bahagia','Happy Ending','Pengakhiran Bahagia','ハッピーエンド','Final Feliz'],
+['Sari pulang','Sari goes home','Sari pulang','サリは帰る','Sari volta para casa'],
+['Fajar menyingsing. Sari akhirnya tenang. Sebelum pintu menutup pelan, kamu mendengar tawa anak kecil dari dalam rumah.','Dawn breaks. Sari is finally at peace. Before the door closes softly, you hear the laughter of a child from inside the house.','Fajar menyingsing. Sari akhirnya tenang. Sebelum pintu tertutup perlahan, kamu mendengar tawa kanak-kanak dari dalam rumah.','夜が明ける。サリはようやく安らかになった。扉が静かに閉まる前、家の中から子どもの笑い声が聞こえた。','O amanhecer chega. Sari finalmente descansa. Antes de a porta se fechar devagar, você ouve a risada de uma criança dentro da casa.'],
+['Ending Rahasia','Secret Ending','Pengakhiran Rahsia','シークレットエンド','Final Secreto'],
+['Pelukan terakhir','The last embrace','Pelukan terakhir','最後の抱擁','O último abraço'],
+['Sari membaca surat itu tanpa suara, lalu berubah menjadi anak kecil yang menangis dan memelukmu. Jendela-jendela terbuka, cahaya masuk, dan ia memudar bersama doa ibunya.','Sari reads the letter without a sound, then becomes a crying little girl and hugs you. The windows swing open, light pours in, and she fades away with the prayer of her mother.','Sari membaca surat itu tanpa suara, lalu menjadi kanak-kanak yang menangis dan memelukmu. Tingkap-tingkap terbuka, cahaya masuk, dan dia lenyap bersama doa ibunya.','サリは声もなく手紙を読み、泣きじゃくる少女の姿になってあなたを抱きしめた。窓が開き、光が差し込み、母の祈りとともに彼女は消えていった。','Sari lê a carta em silêncio, depois se torna uma menininha chorando e abraça você. As janelas se abrem, a luz entra e ela se desfaz junto com a oração da mãe.'],
+['Tertangkap oleh Sari.','Get caught by Sari.','Ditangkap oleh Sari.','サリに捕まる。','Seja pego por Sari.'],
+['Kabur hanya dengan kunci.','Escape with only the key.','Melarikan diri dengan kunci sahaja.','鍵だけを持って脱出する。','Fuja apenas com a chave.'],
+['Tenangkan Sari sebelum keluar.','Calm Sari before you leave.','Tenangkan Sari sebelum keluar.','出る前にサリを安らかにする。','Acalme Sari antes de sair.'],
+['Sari ingin mendengar sesuatu.','Sari wants to hear something.','Sari mahu mendengar sesuatu.','サリは何かを聞きたがっている。','Sari quer ouvir algo.']
+],TR={};ROWS.forEach(r=>TR[r[0]]=r);
+const LC=['id','en','ms','ja','pt'],LN=['Indonesia','English','Melayu','日本語','Português'],HINT={bad:'Tertangkap oleh Sari.',good:'Kabur hanya dengan kunci.',happy:'Tenangkan Sari sebelum keluar.',secret:'Sari ingin mendengar sesuatu.'};
+let li=0,scr=null,lobbyScr=null;try{li=Math.max(0,LC.indexOf(localStorage.getItem('rk-lang')))}catch(_){}
+const tr=s=>(TR[s]||[])[li]||s;
+function show(k,t,d,x,b){
+  scr=()=>show(k,t,d,x,b);if(b==='Mulai')lobbyScr=scr;
+  if(x.startsWith('Ending ditemukan'))x=tr('Ending ditemukan')+x.slice(16);
+  $('k').textContent=tr(k);$('t').textContent=tr(t);$('d').textContent=tr(d);$('x').textContent=tr(x);$('b').textContent=tr(b);$('be').textContent=tr('Ending');$('bs').textContent=tr('Pengaturan');
+  $('lg').hidden=b!=='Mulai';$('gal').hidden=true;$('ov').hidden=false;$('b').focus();
+}
+function gallery(){
+  const a=seen();$('gt').textContent=tr('Ending')+' '+a.length+'/4';$('gl').innerHTML='';
+  ['bad','good','happy','secret'].forEach(k=>{
+    const u=a.includes(k),d=document.createElement('div');d.className='gi';d.innerHTML='<b></b><p></p>';
+    d.firstChild.textContent=u?tr(E[k][0])+' — '+tr(E[k][1]):'???';
+    d.lastChild.textContent=u?tr(E[k][2]):tr(HINT[k]);$('gl').appendChild(d);
+  });
+  $('gb').textContent=tr('Kembali');$('gal').hidden=false;$('gb').focus();
+}
+function setLang(i){
+  li=i;try{localStorage.setItem('rk-lang',LC[i])}catch(_){}
+  document.documentElement.lang=['id','en','ms','ja','pt-BR'][i];
+  [...$('lg').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+  hud();if(!$('ov').hidden&&scr)scr();if(!$('gal').hidden)gallery();
+}
+LN.forEach((n,i)=>{const b=document.createElement('button');b.className='go sm';b.textContent=n;b.onclick=()=>setLang(i);$('lg').appendChild(b)});
+$('be').onclick=gallery;$('gb').onclick=()=>{$('gal').hidden=true;$('be').focus()};
+setLang(li);
+const NARR='Aku harus pergi dari sini... pintu depan terkunci. Aku harus menemukan kuncinya.';
+[[NARR,'I have to get out of here... the front door is locked. I need to find the key.','Aku mesti pergi dari sini... pintu depan terkunci. Aku perlu cari kuncinya.','ここから出なきゃ……玄関は鍵がかかってる。鍵を探さないと。','Preciso sair daqui... a porta da frente está trancada. Preciso encontrar a chave.'],
+['Pengaturan','Settings','Tetapan','設定','Configurações'],['Grafis','Graphics','Grafik','グラフィック','Gráficos'],['Rendah','Low','Rendah','低','Baixo'],['Sedang','Medium','Sederhana','中','Médio'],['Tinggi','High','Tinggi','高','Alto'],['Ultra','Ultra','Ultra','ウルトラ','Ultra'],
+['Sensitivitas','Sensitivity','Kepekaan','感度','Sensibilidade'],['Volume','Volume','Kelantangan','音量','Volume'],['Bidang pandang','Field of view','Medan penglihatan','視野角','Campo de visão'],['Bahasa','Language','Bahasa','言語','Idioma'],
+['Lanjutkan','Resume','Sambung','再開','Continuar'],['Keluar ke lobby','Exit to lobby','Keluar ke lobi','ロビーへ戻る','Sair para o lobby']].forEach(r=>TR[r[0]]=r);
+const S=Object.assign({gfx:2,sens:1,vol:.8,fov:70},(()=>{try{return JSON.parse(localStorage.getItem('rk-set')||'{}')}catch(_){return{}}})());
+let gigT=3,setFrom='lobby',wasLocked=0,pauseAt=0;
+const VL=['id-ID','en-US','ms-MY','ja-JP','pt-BR'];
+try{speechSynthesis.getVoices();speechSynthesis.onvoiceschanged=()=>{if(!$('set').hidden)buildSet()}}catch(_){}
+let CD={x:0,z:1,d:1};
+TR['Suara narator']=['Suara narator','Narrator voice','Suara pencerita','ナレーターの声','Voz da narradora'];
+const FEM=/female|woman|wanita|perempuan|zira|samantha|karen|kyoko|haruka|ayumi|nanami|mizuki|sayaka|o-ren|luciana|francisca|joana|fernanda|vitoria|raquel|gadis|yasmin|damayanti|hazel|susan|heera|aria|jenny|siri|google/i,MAL=/\bmale\b|david|mark|daniel|alex|fred|andika|ardi|osman|rizwan|ichiro|otoya|ravi|george|james|richard|guy|jorge|antonio|felipe/i;
+const sc=v=>(FEM.test(v.name)?2:0)-(MAL.test(v.name)?3:0);
+function voiceList(){try{return speechSynthesis.getVoices().filter(v=>v.lang.replace('_','-').toLowerCase().startsWith(VL[li].slice(0,2))).sort((a,b)=>sc(b)-sc(a))}catch(e){return[]}}
+function pickVoice(){const l=voiceList();return l.find(v=>v.name===S.voice)||l[0]}
+function stopTalk(){try{speechSynthesis.cancel()}catch(_){}}
+function speak(s){
+  try{
+    stopTalk();const u=new SpeechSynthesisUtterance(tr(s));u.lang=VL[li];u.pitch=1.25;u.rate=.88;u.volume=cl(S.vol*1.2,0,1);
+    const f=pickVoice();
+    
+    if(f)u.voice=f;u.pitch=f&&sc(f)>0?1.1:1.5;speechSynthesis.speak(u);
+  }catch(e){}
+}
+function laugh(v){
+  if(!ac)return;
+  for(let i=0;i<6;i++)setTimeout(()=>{try{
+    const t=ac.currentTime,o=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain(),f0=430+Math.random()*60-i*12;
+    o.type='sawtooth';o.frequency.setValueAtTime(f0*1.15,t);o.frequency.exponentialRampToValueAtTime(f0*.8,t+.13);
+    f.type='bandpass';f.frequency.value=i%2?1700:950;f.Q.value=3;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.3*v*(1-i*.1),t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.14);
+    o.connect(f);f.connect(g);g.connect(master);o.start(t);o.stop(t+.15);
+  }catch(e){}},i*170);
+}
+function whisper(v){
+  if(!ac)return;
+  try{const n=ac.sampleRate*.9,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(Math.sin(Math.PI*i/n),2);
+    const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;f.type='bandpass';f.frequency.value=2400;f.Q.value=2;g.gain.value=.4*v;s.connect(f);f.connect(g);g.connect(master);s.start()}catch(e){}
+}
+function scream(){
+  if(!ac)return;
+  try{
+    const t=ac.currentTime,d=1.9,g=ac.createGain(),f1=ac.createBiquadFilter(),f2=ac.createBiquadFilter(),lfo=ac.createOscillator(),lg=ac.createGain();
+    f1.type=f2.type='bandpass';f1.frequency.value=900;f2.frequency.value=2700;f1.Q.value=f2.Q.value=3;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.6,t+.08);g.gain.setValueAtTime(.6,t+1.3);g.gain.exponentialRampToValueAtTime(.001,t+d);
+    lfo.frequency.value=7;lg.gain.value=40;lfo.connect(lg);lfo.start(t);lfo.stop(t+d);
+    [1,1.51,2.02].forEach(m=>{const o=ac.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(520*m,t);o.frequency.exponentialRampToValueAtTime(1250*m,t+.5);o.frequency.linearRampToValueAtTime(1000*m,t+d);lg.connect(o.frequency);o.connect(f1);o.connect(f2);o.start(t);o.stop(t+d)});
+    f1.connect(g);f2.connect(g);g.connect(master);
+  }catch(e){}
+}
+function applySet(g){
+  if(g){
+    const q=[[.6,0,512],[.85,1,512],[Math.min(devicePixelRatio,1.5),1,1024],[Math.min(devicePixelRatio,2),1,2048]][S.gfx];
+    ren.setPixelRatio(q[0]);ren.setSize(innerWidth,innerHeight);ren.shadowMap.enabled=!!q[1];spot.castShadow=!!q[1];
+    spot.shadow.mapSize.set(q[2],q[2]);if(spot.shadow.map){spot.shadow.map.dispose();spot.shadow.map=null}
+    scene.traverse(o=>{if(o.material)o.material.needsUpdate=true});
+  }
+  cam.fov=S.fov;cam.updateProjectionMatrix();if(master)master.gain.value=S.vol;
+  try{localStorage.setItem('rk-set',JSON.stringify(S))}catch(_){}
+}
+function buildSet(){
+  const L=$('sl');L.innerHTML='';
+  const row=(lab,el)=>{const d=document.createElement('div'),s=document.createElement('span');d.className='sr';s.textContent=lab;d.append(s,el);L.appendChild(d)};
+  const btns=(names,cur,fn)=>{const w=document.createElement('div');w.className='row';names.forEach((n,i)=>{const b=document.createElement('button');b.className='go sm';b.textContent=n;b.setAttribute('aria-pressed',i===cur);b.onclick=()=>fn(i);w.appendChild(b)});return w};
+  const sld=(k,mn,mx,st,fmt)=>{const w=document.createElement('div'),i=document.createElement('input'),o=document.createElement('output');w.className='row';i.type='range';i.min=mn;i.max=mx;i.step=st;i.value=S[k];o.textContent=fmt(S[k]);i.oninput=()=>{S[k]=+i.value;o.textContent=fmt(S[k]);applySet(0)};w.append(i,o);return w};
+  row(tr('Grafis'),btns(['Rendah','Sedang','Tinggi','Ultra'].map(n=>tr(n)),S.gfx,i=>{S.gfx=i;applySet(1);buildSet()}));
+  row(tr('Sensitivitas'),sld('sens',.3,2.5,.1,v=>v.toFixed(1)+'x'));
+  row(tr('Volume'),sld('vol',0,1,.05,v=>Math.round(v*100)+'%'));
+  row(tr('Bidang pandang'),sld('fov',60,95,1,v=>v+'°'));
+  {const l=voiceList(),cur=pickVoice(),b=document.createElement('button');b.className='go sm';b.textContent=cur?cur.name:'—';b.onclick=()=>{if(!l.length)return;S.voice=l[(l.indexOf(cur)+1)%l.length].name;applySet(0);speak(NARR);buildSet()};row(tr('Suara narator'),b)}
+  row(tr('Bahasa'),btns(LN,li,i=>{setLang(i);refreshSet()}));
+}
+function refreshSet(){buildSet();$('st').textContent=tr('Pengaturan');$('sr').textContent=tr(setFrom==='pause'?'Lanjutkan':'Kembali');$('sx').textContent=tr('Keluar ke lobby');$('sx').hidden=setFrom!=='pause'}
+function openSet(from){setFrom=from;refreshSet();$('set').hidden=false;$('sr').focus()}
+function pause(){
+  if(state!=='play')return;
+  state='pause';pauseAt=performance.now();stopTalk();for(const k in keys)keys[k]=0;stick={x:0,z:0};
+  try{document.exitPointerLock()}catch(_){}try{ac&&ac.suspend()}catch(_){}
+  openSet('pause');
+}
+function resumeGame(){
+  $('set').hidden=true;state='play';try{ac&&ac.resume()}catch(_){}
+  try{const r=cvs.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(_){}
+}
+$('bs').onclick=()=>openSet('lobby');$('gear').onclick=pause;
+$('sr').onclick=()=>{setFrom==='pause'?resumeGame():($('set').hidden=true)};
+$('sx').onclick=()=>{stopTalk();$('set').hidden=true;state='menu';reset();try{ac&&ac.resume()}catch(_){}if(lobbyScr)lobbyScr()};
+addEventListener('keydown',e=>{
+  if(e.code!=='Escape'&&e.code!=='KeyP')return;
+  if(state==='play')pause();else if(state==='pause'&&performance.now()-pauseAt>400)resumeGame();
+});
+document.addEventListener('pointerlockchange',()=>{
+  if(document.pointerLockElement)wasLocked=1;
+  else if(wasLocked&&state==='play'){wasLocked=0;pause()}
+});
+applySet(1);
+function fin(k){state='end';try{document.exitPointerLock()}catch(_){}const a=seen(k);$('flash').style.opacity=0;$('vig').style.opacity=0;$('pr').textContent='';show(E[k][0],E[k][1],E[k][2],'Ending ditemukan: '+a.length+'/4','Main lagi')}
+function ending(k){
+  if(state!=='play')return;
+  if(k==='bad'){state='caught';stopTalk();scream();{const dx=G.x-P.x,dz=G.z-P.z,l=Math.hypot(dx,dz)||1;CD={x:dx/l,z:dz/l,d:l}}$('flash').style.opacity=.8;setTimeout(()=>fin(k),2200)}
+  else{state='ending';tone(520,.8,'sine',.2,780);setTimeout(()=>fin(k),900)}
+}
+function reset(){
+  P.x=10.5;P.z=7.5;yaw=Math.PI;pitch=0;G.x=40.5;G.z=7.5;G.alert=0;G.pd=null;gm.visible=true;freed=false;
+  Object.keys(NAMES).forEach(k=>{inv[k]=0;itemM[k].visible=true});ints.forEach(i=>i.gone=0);
+  amb.color.set(0x1b2230);amb.intensity=.6;scene.fog.color.set(0x030303);
+  stam=3.5;danger=0;blackout=0;nb=12;heart=1;flashOn=true;$('flash').style.opacity=0;hud();say('');
+}
+function update(dt){
+  let mf=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)+stick.z,mr=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+stick.x;
+  const h=Math.hypot(mf,mr),m=Math.min(1,h);if(h>0){mf/=h;mr/=h}
+  const sprint=(keys.ShiftLeft||keys.ShiftRight)&&stam>0&&m>0;
+  stam=cl(stam+(sprint?-dt:dt*.6),0,3.5);
+  const sp=(sprint?5:3.1)*m,fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
+  const dx=(fx*mf+rx*mr)*sp*dt,dz=(fz*mf+rz*mr)*sp*dt;
+  if(!hit(P.x+dx,P.z,.3))P.x+=dx;if(!hit(P.x,P.z+dz,.3))P.z+=dz;
+  bob+=m*(sprint?11:7)*dt;
+  if(m>0){step-=dt;if(step<=0){tone(70+Math.random()*25,.09,'sine',.15,45);step=sprint?.3:.5}}
+  let dist=20;
+  if(!freed){
+    const gx=G.x/TS|0,gz=G.z/TS|0,dp=bfs(P.x/TS|0,P.z/TS|0);dist=dp[gz][gx];
+    G.alert=Math.max(0,G.alert-dt);
+    const chase=G.alert>0||dist<=(sprint?6:4);if(chase&&!G.was){laugh(1);whisper(1)}G.was=chase;gigT-=dt;if(gigT<=0&&dist<=9){laugh(cl(1-dist/10,.25,1));gigT=4+Math.random()*5}let dm=dp;
+    if(!chase){if(!G.pd||G.pd[gz][gx]<=0){const f=floor[Math.random()*floor.length|0];G.pd=bfs(f[0],f[1])}dm=G.pd}
+    let best=null,bv=dm[gz][gx];
+    for(const [a,b] of D4){const v=dm[gz+b]?.[gx+a];if(v>=0&&v<bv){bv=v;best=[gx+a,gz+b]}}
+    let tx=P.x,tz=P.z;if(best){tx=(best[0]+.5)*TS;tz=(best[1]+.5)*TS}
+    const eu=Math.hypot(G.x-P.x,G.z-P.z);
+    let gs=chase?2.6+Object.values(inv).reduce((a,b)=>a+b,0)*.1:1.5;
+    if(inv.surat&&eu<5.5)gs*=.3;
+    if(best||chase){const a=Math.atan2(tz-G.z,tx-G.x);G.x+=Math.cos(a)*gs*dt;G.z+=Math.sin(a)*gs*dt;gm.rotation.y=Math.atan2(tx-G.x,tz-G.z)}
+    if(eu<.9)return ending('bad');
+    danger=cl(1-dist/6,0,1);
+    heart-=dt;if(heart<=0){beat();heart=cl(dist*.1,.38,1.4)}
+  }else danger=0;
+  gm.position.set(G.x,Math.sin(time*2)*.05,G.z);ints[6].x=G.x;ints[6].z=G.z;
+  nb-=dt;if(nb<=0){blackout=.6;nb=12+Math.random()*10;creak()}
+  blackout=Math.max(0,blackout-dt);
+  spot.intensity=blackout>0||!flashOn?0:2.8*(danger>.5&&Math.random()<.12?.15:1);
+  creakT-=dt;if(creakT<=0){creak();creakT=7+Math.random()*8}
+}
+function camSet(){
+  const j=danger>.7?(danger-.7)*.05:0;
+  cam.position.set(P.x+Math.sin(time*47)*j*.5,1.65+Math.sin(bob)*.04+Math.cos(time*53)*j*.5,P.z);cam.rotation.set(pitch,yaw,0);
+}
+function nearest(){
+  const fx=-Math.sin(yaw),fz=-Math.cos(yaw);let b=null,bd=99;
+  for(const it of ints){if(it.gone||!it.label())continue;const dx=it.x-P.x,dz=it.z-P.z,d=Math.hypot(dx,dz);if(d<it.r&&d<bd&&(d<1.2||(dx*fx+dz*fz)/d>.35)){b=it;bd=d}}
+  return b;
+}
+const interact=()=>{if(state!=='play')return;const n=nearest();if(n)n.act()};
+
+addEventListener('keydown',e=>{
+  keys[e.code]=1;
+  if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();
+  if(e.code==='KeyE'&&!e.repeat)interact();
+  if(e.code==='KeyF'&&!e.repeat)flashOn=!flashOn;
+});
+addEventListener('keyup',e=>{keys[e.code]=0});
+$('pr').addEventListener('click',interact);
+const look=(dx,dy,s)=>{yaw-=dx*s;pitch=cl(pitch-dy*s,-1.2,1.2)},pts={};
+cvs.addEventListener('pointerdown',e=>{
+  if(state!=='play')return;
+  pts[e.pointerId]={mv:e.pointerType==='touch'&&e.clientX<innerWidth/2,x:e.clientX,y:e.clientY,ox:e.clientX,oy:e.clientY};
+  if(e.pointerType==='mouse'){try{const r=cvs.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(_){}}
+});
+cvs.addEventListener('pointermove',e=>{
+  if(state!=='play')return;
+  if(e.pointerType==='mouse'&&document.pointerLockElement===cvs){look(cl(e.movementX,-90,90),cl(e.movementY,-90,90),.0022*S.sens);return}
+  const p=pts[e.pointerId];if(!p)return;
+  if(p.mv){stick={x:cl((e.clientX-p.ox)/50,-1,1),z:cl((p.oy-e.clientY)/50,-1,1)}}
+  else{look(e.clientX-p.x,e.clientY-p.y,.005*S.sens);p.x=e.clientX;p.y=e.clientY}
+});
+const up=e=>{const p=pts[e.pointerId];if(p&&p.mv)stick={x:0,z:0};delete pts[e.pointerId]};
+cvs.addEventListener('pointerup',up);cvs.addEventListener('pointercancel',up);
+
+$('b').addEventListener('click',()=>{
+  audioInit();reset();state='play';$('ov').hidden=true;
+  try{const r=cvs.requestPointerLock();if(r&&r.catch)r.catch(()=>{})}catch(_){}
+  say(NARR,8000);speak(NARR);
+});
+
+let last=performance.now();
+function loop(n){
+  requestAnimationFrame(loop);
+  const dt=Math.min(.05,(n-last)/1000);last=n;time+=dt;
+  if(state==='play'){update(dt);if(state==='play'){camSet();$('vig').style.opacity=danger;const t=nearest();$('pr').textContent=t?tr(t.label()):''}}
+  else if(state==='caught'){
+    CD.d+=(.8-CD.d)*Math.min(1,dt*4);G.x=P.x+CD.x*CD.d;G.z=P.z+CD.z*CD.d;gm.position.set(G.x,0,G.z);gm.rotation.y=Math.atan2(-CD.x,-CD.z);
+    cam.position.set(P.x+(Math.random()-.5)*.04,1.6,P.z);cam.lookAt(G.x,1.8,G.z);$('pr').textContent='';
+  }
+  else if(state==='menu'){cam.position.set(P.x,1.65,P.z);cam.rotation.set(0,yaw,0)}
+  lamps.forEach((l,i)=>l.intensity=(freed?.7:.35)*(.85+Math.sin(time*9+i*2)*.1));
+  ren.render(scene,cam);
+}
+reset();
+show('Cerita','Rumah Kosong','Kamu terbangun sendirian di rumah tua yang sudah lama ditinggalkan. Pintu depan terkunci, dan ada sesuatu yang berjalan di rumah ini. Cari jalan keluar. Ada empat ending, dan tidak semuanya tentang melarikan diri.','WASD jalan, Shift lari, mouse untuk melihat, E interaksi, F senter. Layar sentuh: geser kiri untuk jalan, geser kanan untuk melihat, ketuk tulisan di bawah untuk interaksi. Pakai headphone.','Mulai');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
